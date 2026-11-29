@@ -1,12 +1,27 @@
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 
+// The PNG magic signature: 89 50 4E 47 0D 0A 1A 0A.
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "out";
+
+if (!existsSync("entry.png")) {
+  throw new Error("entry.png is missing from the repository root");
+}
+const image = readFileSync("entry.png");
+if (image.length < PNG_MAGIC.length || !image.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)) {
+  throw new Error("entry.png is not a genuine PNG file (bad magic signature)");
+}
+const imageBytes = image.length;
+const imageSha256 = createHash("sha256").update(image).digest("hex");
+
 mkdirSync(outDir, { recursive: true });
 copyFileSync("entry.png", join(outDir, "entry.png"));
 const dossier = {
   schema: "makefun/dossier/v1",
   cover: 0,
-  images: [{ file: "entry.png", kind: "image" }],
+  images: [{ file: "entry.png", kind: "image", bytes: imageBytes, sha256: imageSha256 }],
 };
 writeFileSync(join(outDir, "dossier.json"), JSON.stringify(dossier, null, 2) + "\n");
